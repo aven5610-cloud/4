@@ -23,8 +23,8 @@ partial class MainForm
 
         AutoScaleDimensions = new SizeF(7F, 15F);
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(860, 650);
-        MinimumSize = new Size(820, 620);
+        ClientSize = new Size(920, 720);
+        MinimumSize = new Size(880, 680);
         Name = "MainForm";
         StartPosition = FormStartPosition.CenterScreen;
         Text = "三菱 PLC FX3U 機台監控系統";

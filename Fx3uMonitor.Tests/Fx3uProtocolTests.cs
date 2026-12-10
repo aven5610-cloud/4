@@ -78,4 +78,14 @@ public sealed class Fx3uProtocolTests
         Assert.Equal("Y10", Fx3uPlcClient.FormatPointName("Y", 8));
         Assert.Equal("Y17", Fx3uPlcClient.FormatPointName("Y", 15));
     }
+
+    [Fact]
+    public void ParseIoResponse_InvalidChecksumOrLength_ThrowsFormatException()
+    {
+        byte[] badChecksum = { 0x02, 0x35, 0x35, 0x38, 0x34, 0x03, 0x43, 0x33 };
+        Assert.Throws<FormatException>(() => Fx3uPlcClient.ParseIoResponse(badChecksum, validateChecksum: true));
+
+        byte[] badLength = { 0x02, 0x35, 0x35, 0x03 };
+        Assert.Throws<FormatException>(() => Fx3uPlcClient.ParseIoResponse(badLength, validateChecksum: false));
+    }
 }

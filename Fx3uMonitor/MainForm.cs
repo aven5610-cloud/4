@@ -20,6 +20,7 @@ public partial class MainForm : Form
     private Label _lblStatusMessage = null!;
     private CheckBox _chkLogEnabled = null!;
     private TextBox _txtLog = null!;
+    private MechatronicsMonitorControl _mechatronicsControl = null!;
 
     private bool _isPolling;
 
@@ -32,6 +33,11 @@ public partial class MainForm : Form
         _pollTimer.Interval = 200;
         _pollTimer.Tick += PollTimer_Tick;
 
+        _mechatronicsControl.BindPlc(
+            _plcClient,
+            RefreshIoStatesAsync,
+            msg => _lblStatusMessage.Text = msg);
+
         RefreshAvailablePorts();
         UpdateConnectionUi(false);
     }
@@ -42,13 +48,12 @@ public partial class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 3,
             Padding = new Padding(12)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 165));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
 
         // 1. 頂部連線列
         var connPanel = new FlowLayoutPanel
@@ -56,7 +61,7 @@ public partial class MainForm : Form
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false,
-            Padding = new Padding(0, 6, 0, 0)
+            Padding = new Padding(0, 4, 0, 0)
         };
 
         var lblPort = new Label
@@ -113,82 +118,29 @@ public partial class MainForm : Form
             lblPort, _cmbPorts, _btnRefreshPorts, _btnConnect, _lblConnStatus, lblSerialInfo
         });
 
-        // 2. X0~X17 輸入燈號區
-        var grpX = new GroupBox
+        // 2. 中間分頁區 (TabControl)
+        var tabControl = new TabControl
         {
-            Text = "輸入狀態監控 (X0~X7, X10~X17)",
-            Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 8)
+            Dock = DockStyle.Fill
         };
-        var xGrid = new TableLayoutPanel
+
+        var tabIo = new TabPage("I/O 監控")
         {
-            Dock = DockStyle.Fill,
-            ColumnCount = 8,
-            RowCount = 2
+            Padding = new Padding(6)
         };
-        for (int c = 0; c < 8; c++) xGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12.5f));
-        for (int r = 0; r < 2; r++) xGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+        tabIo.Controls.Add(BuildIoMonitorPage());
 
-        for (int i = 0; i < 16; i++)
+        var tabMechatronics = new TabPage("機丙第四題監控")
         {
-            var led = new LedIndicator
-            {
-                LabelText = Fx3uPlcClient.FormatPointName("X", i),
-                Dock = DockStyle.Fill
-            };
-            _xLeds[i] = led;
-            xGrid.Controls.Add(led, i % 8, i / 8);
-        }
-        grpX.Controls.Add(xGrid);
-
-        // 3. Y0~Y17 輸出燈號與強制 ON/OFF 控制區
-        var grpY = new GroupBox
-        {
-            Text = "輸出狀態與強制控制 (Y0~Y7, Y10~Y17)",
-            Dock = DockStyle.Fill,
-            Padding = new Padding(10, 8, 10, 8)
+            Padding = new Padding(4)
         };
-        var yGrid = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 8,
-            RowCount = 4
-        };
-        for (int c = 0; c < 8; c++) yGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12.5f));
-        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 28f));
-        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 22f));
-        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 28f));
-        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 22f));
+        _mechatronicsControl = new MechatronicsMonitorControl();
+        tabMechatronics.Controls.Add(_mechatronicsControl);
 
-        for (int i = 0; i < 16; i++)
-        {
-            string name = Fx3uPlcClient.FormatPointName("Y", i);
-            int col = i % 8;
-            int groupRow = (i / 8) * 2;
+        tabControl.TabPages.Add(tabIo);
+        tabControl.TabPages.Add(tabMechatronics);
 
-            var led = new LedIndicator
-            {
-                LabelText = name,
-                Dock = DockStyle.Fill
-            };
-            _yLeds[i] = led;
-            yGrid.Controls.Add(led, col, groupRow);
-
-            int capturedIndex = i;
-            var btn = new Button
-            {
-                Text = name,
-                Dock = DockStyle.Fill,
-                Margin = new Padding(6, 2, 6, 6),
-                Enabled = false
-            };
-            btn.Click += async (_, _) => await ToggleYAsync(capturedIndex);
-            _yButtons[i] = btn;
-            yGrid.Controls.Add(btn, col, groupRow + 1);
-        }
-        grpY.Controls.Add(yGrid);
-
-        // 4. 底部狀態與通訊紀錄區
+        // 3. 底部狀態與通訊紀錄區
         var logPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -246,11 +198,99 @@ public partial class MainForm : Form
         logPanel.Controls.Add(_txtLog, 0, 1);
 
         root.Controls.Add(connPanel, 0, 0);
-        root.Controls.Add(grpX, 0, 1);
-        root.Controls.Add(grpY, 0, 2);
-        root.Controls.Add(logPanel, 0, 3);
+        root.Controls.Add(tabControl, 0, 1);
+        root.Controls.Add(logPanel, 0, 2);
 
         Controls.Add(root);
+    }
+
+    private Control BuildIoMonitorPage()
+    {
+        var ioLayout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 2
+        };
+        ioLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        ioLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+
+        var grpX = new GroupBox
+        {
+            Text = "輸入狀態監控 (X0~X7, X10~X17)",
+            Dock = DockStyle.Fill,
+            Padding = new Padding(10, 8, 10, 8)
+        };
+        var xGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 8,
+            RowCount = 2
+        };
+        for (int c = 0; c < 8; c++) xGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12.5f));
+        for (int r = 0; r < 2; r++) xGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+
+        for (int i = 0; i < 16; i++)
+        {
+            var led = new LedIndicator
+            {
+                LabelText = Fx3uPlcClient.FormatPointName("X", i),
+                Dock = DockStyle.Fill
+            };
+            _xLeds[i] = led;
+            xGrid.Controls.Add(led, i % 8, i / 8);
+        }
+        grpX.Controls.Add(xGrid);
+
+        var grpY = new GroupBox
+        {
+            Text = "輸出狀態與強制控制 (Y0~Y7, Y10~Y17)",
+            Dock = DockStyle.Fill,
+            Padding = new Padding(10, 8, 10, 8)
+        };
+        var yGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 8,
+            RowCount = 4
+        };
+        for (int c = 0; c < 8; c++) yGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 12.5f));
+        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 28f));
+        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 22f));
+        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 28f));
+        yGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 22f));
+
+        for (int i = 0; i < 16; i++)
+        {
+            string name = Fx3uPlcClient.FormatPointName("Y", i);
+            int col = i % 8;
+            int groupRow = (i / 8) * 2;
+
+            var led = new LedIndicator
+            {
+                LabelText = name,
+                Dock = DockStyle.Fill
+            };
+            _yLeds[i] = led;
+            yGrid.Controls.Add(led, col, groupRow);
+
+            int capturedIndex = i;
+            var btn = new Button
+            {
+                Text = name,
+                Dock = DockStyle.Fill,
+                Margin = new Padding(6, 2, 6, 6),
+                Enabled = false
+            };
+            btn.Click += async (_, _) => await ToggleYAsync(capturedIndex);
+            _yButtons[i] = btn;
+            yGrid.Controls.Add(btn, col, groupRow + 1);
+        }
+        grpY.Controls.Add(yGrid);
+
+        ioLayout.Controls.Add(grpX, 0, 0);
+        ioLayout.Controls.Add(grpY, 0, 1);
+        return ioLayout;
     }
 
     private void RefreshAvailablePorts()
@@ -336,6 +376,7 @@ public partial class MainForm : Form
             _xLeds[i].IsOn = xStates[i];
         }
 
+        _mechatronicsControl.UpdateStates(_plcClient.IsOpen, xStates, yStates);
         _lblStatusMessage.Text = $"通訊正常 ({DateTime.Now:HH:mm:ss})";
     }
 
@@ -346,7 +387,6 @@ public partial class MainForm : Form
             return;
         }
 
-        // 依據畫面上目前讀取到的 Y 狀態決定送出 ON 或 OFF 指令
         bool targetOn = !_yStates[yIndex];
         string pointName = Fx3uPlcClient.FormatPointName("Y", yIndex);
 
@@ -395,6 +435,7 @@ public partial class MainForm : Form
                 _xLeds[i].IsOn = false;
                 _yLeds[i].IsOn = false;
             }
+            _mechatronicsControl.UpdateStates(false, ReadOnlySpan<bool>.Empty, ReadOnlySpan<bool>.Empty);
         }
     }
 

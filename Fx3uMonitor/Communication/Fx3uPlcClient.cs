@@ -48,7 +48,7 @@ public sealed class Fx3uPlcClient : IDisposable
         SerialPort.GetPortNames().OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
 
     /// <summary>開啟並連線至指定的 COM Port。</summary>
-    public void Connect(string portName, int readTimeoutMs = 500, int writeTimeoutMs = 500)
+    public void Connect(string portName, int readTimeoutMs = 1000, int writeTimeoutMs = 1000)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(portName);
@@ -58,11 +58,13 @@ public sealed class Fx3uPlcClient : IDisposable
         var port = new SerialPort(portName, BaudRate, PortParity, DataBits, PortStopBits)
         {
             ReadTimeout = readTimeoutMs,
-            WriteTimeout = writeTimeoutMs
+            WriteTimeout = writeTimeoutMs,
+            DtrEnable = true,
+            RtsEnable = true
         };
         port.Open();
         _serialPort = port;
-        LogMessage?.Invoke($"已連線 {portName} ({BaudRate}, {DataBits}, E, 1)");
+        LogMessage?.Invoke($"已連線 {portName} ({BaudRate}, {DataBits}, E, 1, DTR/RTS=ON)");
     }
 
     /// <summary>中斷 Serial Port 連線。</summary>
