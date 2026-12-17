@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX3U 機電整合丙級第四題 — 3D 數位孿生</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <!-- EMS 緊急停止警示橫幅 -->
+  <div id="ems-banner" class="ems-banner hidden" role="alert">
+    <span class="ems-dot"></span>
+    <span>緊急停止 EMS 觸發中 (X17 OFF) — 強制輸出已鎖定</span>
+  </div>
+
+  <!-- 左側即時狀態 HUD -->
+  <aside class="hud-panel hud-left">
+    <div class="hud-header">
+      <div>
+        <h1>FX3U Q4 數位孿生</h1>
+        <p class="subtitle">Mechatronics 3D Digital Twin</p>
+      </div>
+      <div class="ws-status-wrap">
+        <span id="ws-badge" class="badge badge-offline">離線</span>
+        <button id="btn-reconnect" class="btn-mini" type="button" title="重新連線 WebSocket">重連</button>
+      </div>
+    </div>
+
+    <section class="hud-section">
+      <h2>機台狀態</h2>
+      <div class="kv-grid">
+        <div class="kv-item">
+          <span class="kv-label">操作模式</span>
+          <span id="hud-mode" class="kv-value">--</span>
+        </div>
+        <div class="kv-item">
+          <span class="kv-label">原點狀態</span>
+          <span id="hud-home" class="kv-value">--</span>
+        </div>
+        <div class="kv-item kv-wide">
+          <span class="kv-label">目前步驟</span>
+          <span id="hud-step" class="kv-value">--</span>
+        </div>
+        <div class="kv-item kv-wide">
+          <span class="kv-label">工件材質</span>
+          <span id="hud-material" class="kv-value material-tag">None</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="hud-section">
+      <h2>產量統計</h2>
+      <div class="counts-grid">
+        <div class="count-card count-plastic">
+          <span class="count-label">塑膠</span>
+          <span id="count-plastic" class="count-num">0</span>
+        </div>
+        <div class="count-card count-metal">
+          <span class="count-label">金屬</span>
+          <span id="count-metal" class="count-num">0</span>
+        </div>
+        <div class="count-card count-total">
+          <span class="count-label">總計</span>
+          <span id="count-total" class="count-num">0</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="hud-section">
+      <h2>三色燈與關鍵感測器</h2>
+      <div class="lamp-row">
+        <div id="lamp-rl" class="lamp-pill">RL 紅燈 (Y15)</div>
+        <div id="lamp-yl" class="lamp-pill">YL 黃燈 (Y16)</div>
+        <div id="lamp-gl" class="lamp-pill">GL 綠燈 (Y17)</div>
+      </div>
+      <div class="sensor-grid">
+        <div id="sen-p0" class="sensor-chip">X10 進料 p0</div>
+        <div id="sen-p1" class="sensor-chip">X11 出料 p1</div>
+        <div id="sen-s0" class="sensor-chip">X6 定位 s0</div>
+        <div id="sen-s1" class="sensor-chip">X7 材質 s1</div>
+        <div id="sen-a0" class="sensor-chip">X1 蓋印上 a0</div>
+        <div id="sen-a1" class="sensor-chip">X0 蓋印下 a1</div>
+        <div id="sen-b0" class="sensor-chip">X3 鑽孔上 b0</div>
+        <div id="sen-b1" class="sensor-chip">X2 鑽孔下 b1</div>
+        <div id="sen-c0" class="sensor-chip">X4 夾料後 c0</div>
+        <div id="sen-c1" class="sensor-chip">X5 夾料前 c1</div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- 右側 Y0~Y7 強制輸出與視角控制 -->
+  <aside class="hud-panel hud-right">
+    <section class="hud-section">
+      <div class="section-head">
+        <h2>輸出強制控制 (Y0–Y7)</h2>
+        <span id="ems-lock-tag" class="lock-tag hidden">EMS 鎖定</span>
+      </div>
+      <div id="y-controls" class="y-grid">
+        <button class="y-btn" data-y="0" type="button"><span class="y-code">Y0</span><span class="y-name">蓋印缸下降</span></button>
+        <button class="y-btn" data-y="1" type="button"><span class="y-code">Y1</span><span class="y-name">預留接點</span></button>
+        <button class="y-btn" data-y="2" type="button"><span class="y-code">Y2</span><span class="y-name">鑽孔缸下降</span></button>
+        <button class="y-btn" data-y="3" type="button"><span class="y-code">Y3</span><span class="y-name">鑽孔缸上升</span></button>
+        <button class="y-btn" data-y="4" type="button"><span class="y-code">Y4</span><span class="y-name">夾料缸縮回</span></button>
+        <button class="y-btn" data-y="5" type="button"><span class="y-code">Y5</span><span class="y-name">夾料缸伸出</span></button>
+        <button class="y-btn" data-y="6" type="button"><span class="y-code">Y6</span><span class="y-name">轉盤馬達 M1+</span></button>
+        <button class="y-btn" data-y="7" type="button"><span class="y-code">Y7</span><span class="y-name">鑽孔馬達 M2+</span></button>
+      </div>
+      <div id="force-feedback" class="force-feedback">等待 PLC 狀態封包...</div>
+    </section>
+
+    <section class="hud-section">
+      <h2>視覺辨識與入料槽</h2>
+      <div class="kv-grid">
+        <div class="kv-item">
+          <span class="kv-label">視覺判定</span>
+          <span id="hud-vision" class="kv-value">NULL</span>
+        </div>
+        <div class="kv-item">
+          <span class="kv-label">入料槽工件</span>
+          <span id="hud-chute-count" class="kv-value">0</span>
+        </div>
+      </div>
+      <div class="chute-btn-row">
+        <button id="btn-chute-yellow" class="btn-cam btn-chute-yellow" type="button">+ 黃色工件</button>
+        <button id="btn-chute-silver" class="btn-cam btn-chute-silver" type="button">+ 銀色工件</button>
+        <button id="btn-chute-clear" class="btn-cam" type="button">清空</button>
+      </div>
+    </section>
+
+    <section class="hud-section">
+      <h2>視角與圖例</h2>
+      <div class="cam-row">
+        <button id="cam-iso" class="btn-cam" type="button">等角視圖</button>
+        <button id="cam-top" class="btn-cam" type="button">俯視圖</button>
+        <button id="cam-front" class="btn-cam" type="button">正視圖</button>
+      </div>
+      <div class="legend-list">
+        <span class="legend-item"><i class="dot dot-st0"></i>ST0 進料/感測</span>
+        <span class="legend-item"><i class="dot dot-st1"></i>ST1 蓋印 (Y0)</span>
+        <span class="legend-item"><i class="dot dot-st2"></i>ST2 夾料/鑽孔 (Y2-Y7)</span>
+        <span class="legend-item"><i class="dot dot-st3"></i>ST3 出料</span>
+      </div>
+    </section>
+  </aside>
+
+  <script type="module" src="twin3d.js"></script>
+</body>
+</html>

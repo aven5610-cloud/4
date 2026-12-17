@@ -1,16 +1,21 @@
 using Fx3uMonitor.Communication;
 using Fx3uMonitor.Controls;
+using Fx3uMonitor.Models;
 
 namespace Fx3uMonitor;
 
 public partial class MainForm : Form
 {
     private readonly Fx3uPlcClient _plcClient = new();
+    private readonly SfcRunner _sfcRunner = new();
+    private readonly TwinWebSocketServer _twinServer = new();
+    private readonly VisionStateManager _visionManager = new();
     private readonly System.Windows.Forms.Timer _pollTimer = new();
 
     private readonly LedIndicator[] _xLeds = new LedIndicator[16];
     private readonly LedIndicator[] _yLeds = new LedIndicator[16];
     private readonly Button[] _yButtons = new Button[16];
+    private readonly bool[] _xStates = new bool[16];
     private readonly bool[] _yStates = new bool[16];
 
     private ComboBox _cmbPorts = null!;
@@ -21,6 +26,9 @@ public partial class MainForm : Form
     private CheckBox _chkLogEnabled = null!;
     private TextBox _txtLog = null!;
     private MechatronicsMonitorControl _mechatronicsControl = null!;
+    private ProcessFlowControl _processFlowControl = null!;
+    private DigitalTwin3DControl _digitalTwinControl = null!;
+    private VisionControl _visionControl = null!;
 
     private bool _isPolling;
 
@@ -30,13 +38,17 @@ public partial class MainForm : Form
         BuildMonitorLayout();
 
         _plcClient.LogMessage += OnPlcLogMessage;
-        _pollTimer.Interval = 200;
+        _pollTimer.Interval = 100;
         _pollTimer.Tick += PollTimer_Tick;
 
         _mechatronicsControl.BindPlc(
             _plcClient,
             RefreshIoStatesAsync,
             msg => _lblStatusMessage.Text = msg);
+
+        _processFlowControl.BindSfcRunner(_sfcRunner, StopAllActiveOutputsAsync);
+
+        InitializeTwinServer();
 
         RefreshAvailablePorts();
         UpdateConnectionUi(false);
@@ -137,8 +149,32 @@ public partial class MainForm : Form
         _mechatronicsControl = new MechatronicsMonitorControl();
         tabMechatronics.Controls.Add(_mechatronicsControl);
 
+        var tabProcessFlow = new TabPage("動作流程與Log")
+        {
+            Padding = new Padding(4)
+        };
+        _processFlowControl = new ProcessFlowControl();
+        tabProcessFlow.Controls.Add(_processFlowControl);
+
+        var tabDigitalTwin = new TabPage("3D 數位孿生")
+        {
+            Padding = new Padding(4)
+        };
+        _digitalTwinControl = new DigitalTwin3DControl(TwinWebSocketServer.DefaultPrefix);
+        tabDigitalTwin.Controls.Add(_digitalTwinControl);
+
+        var tabVision = new TabPage("視覺辨識 (Teachable Machine)")
+        {
+            Padding = new Padding(4)
+        };
+        _visionControl = new VisionControl(TwinWebSocketServer.DefaultPrefix);
+        tabVision.Controls.Add(_visionControl);
+
         tabControl.TabPages.Add(tabIo);
         tabControl.TabPages.Add(tabMechatronics);
+        tabControl.TabPages.Add(tabProcessFlow);
+        tabControl.TabPages.Add(tabDigitalTwin);
+        tabControl.TabPages.Add(tabVision);
 
         // 3. 底部狀態與通訊紀錄區
         var logPanel = new TableLayoutPanel
@@ -331,7 +367,7 @@ public partial class MainForm : Form
         {
             _plcClient.Connect(portName);
             UpdateConnectionUi(true);
-            _lblStatusMessage.Text = $"已連線至 {portName}，輪詢中 (200ms)";
+            _lblStatusMessage.Text = $"已連線至 {portName}，輪詢中 (100ms)";
             _pollTimer.Start();
         }
         catch (Exception ex)
@@ -368,6 +404,35 @@ public partial class MainForm : Form
         bool[] yStates = await _plcClient.ReadYAsync();
         bool[] xStates = await _plcClient.ReadXAsync();
 
+        bool[]? desiredY = _sfcRunner.Update(xStates, yStates);
+        if (desiredY is not null)
+        {
+            bool changed = false;
+            // 先關閉需要關閉的接點（確保雙線圈互斥安全）
+            for (int i = 0; i < 16; i++)
+            {
+                if (yStates[i] && !desiredY[i])
+                {
+                    await _plcClient.ForceYAsync(i, false);
+                    changed = true;
+                }
+            }
+            // 再開啟需要開啟的接點
+            for (int i = 0; i < 16; i++)
+            {
+                if (!yStates[i] && desiredY[i])
+                {
+                    await _plcClient.ForceYAsync(i, true);
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                yStates = await _plcClient.ReadYAsync();
+            }
+        }
+
+        Array.Copy(xStates, _xStates, 16);
         Array.Copy(yStates, _yStates, 16);
 
         for (int i = 0; i < 16; i++)
@@ -377,6 +442,19 @@ public partial class MainForm : Form
         }
 
         _mechatronicsControl.UpdateStates(_plcClient.IsOpen, xStates, yStates);
+        _processFlowControl.UpdateFromSnapshot(_plcClient.IsOpen, _mechatronicsControl.LatestSnapshot);
+
+        string? consumed = _visionManager.OnFeedSensorUpdated(xStates[8]);
+        if (consumed is not null)
+        {
+            _lblStatusMessage.Text = $"進料感測 X10 觸發，入料槽已進料：{consumed}";
+        }
+        _visionControl.UpdateVisionStatus(
+            _visionManager.CurrentClass,
+            _visionManager.CurrentConfidence,
+            _visionManager.GetChuteWorkpieces().Count);
+
+        await BroadcastTwinStateAsync(xStates, yStates);
         _lblStatusMessage.Text = $"通訊正常 ({DateTime.Now:HH:mm:ss})";
     }
 
@@ -429,6 +507,8 @@ public partial class MainForm : Form
 
         if (!connected)
         {
+            _sfcRunner.Stop();
+            Array.Clear(_xStates, 0, _xStates.Length);
             Array.Clear(_yStates, 0, _yStates.Length);
             for (int i = 0; i < 16; i++)
             {
@@ -436,6 +516,21 @@ public partial class MainForm : Form
                 _yLeds[i].IsOn = false;
             }
             _mechatronicsControl.UpdateStates(false, ReadOnlySpan<bool>.Empty, ReadOnlySpan<bool>.Empty);
+            _processFlowControl.UpdateFromSnapshot(false, null);
+            _ = BroadcastDisconnectedTwinStateAsync();
+        }
+    }
+
+    private async Task StopAllActiveOutputsAsync()
+    {
+        if (!_plcClient.IsOpen)
+        {
+            return;
+        }
+        int[] activeOutputs = { 0, 2, 3, 4, 5, 6, 7, 13, 14 };
+        foreach (int idx in activeOutputs)
+        {
+            await _plcClient.ForceYAsync(idx, false);
         }
     }
 
@@ -457,5 +552,215 @@ public partial class MainForm : Form
             _txtLog.Clear();
         }
         _txtLog.AppendText($"[{DateTime.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+    }
+
+    private void InitializeTwinServer()
+    {
+        _twinServer.OnForceYRequested = HandleTwinForceYRequestedAsync;
+        _twinServer.OnVisionResultReceived = HandleVisionResultReceivedAsync;
+        _twinServer.OnChuteActionRequested = HandleChuteActionRequestedAsync;
+        _twinServer.ClientCountChanged += count =>
+            _digitalTwinControl.UpdateServerStatus(_twinServer.IsRunning, count);
+        _twinServer.LogMessage += OnPlcLogMessage;
+
+        try
+        {
+            _twinServer.Start();
+            _digitalTwinControl.UpdateServerStatus(_twinServer.IsRunning, _twinServer.ClientCount);
+        }
+        catch (Exception ex)
+        {
+            _digitalTwinControl.UpdateServerStatus(false, 0, ex.Message);
+            _lblStatusMessage.Text = $"3D WebSocket 伺服器啟動失敗：{ex.Message}";
+        }
+    }
+
+    private async Task<bool> HandleTwinForceYRequestedAsync(int index, bool on)
+    {
+        if (InvokeRequired)
+        {
+            return await Invoke(async () => await HandleTwinForceYRequestedAsync(index, on));
+        }
+
+        if (!_plcClient.IsOpen || index < 0 || index >= 16)
+        {
+            return false;
+        }
+
+        // EMS 互鎖：X17 == OFF（硬體急停）或軟體急停鎖定時拒絕強制輸出
+        bool hardwareEmsTriggered = !_xStates[15];
+        bool softwareEmsTriggered = _mechatronicsControl.LatestSnapshot?.IsEmsTriggered ?? false;
+        if (hardwareEmsTriggered || softwareEmsTriggered)
+        {
+            _lblStatusMessage.Text = $"[3D 互鎖拒絕] 急停中，禁止強制 Y{Fx3uPlcClient.FormatPointName("Y", index)[1..]}";
+            return false;
+        }
+
+        bool ack = await _plcClient.ForceYAsync(index, on);
+        if (ack)
+        {
+            await RefreshIoStatesAsync();
+        }
+        return ack;
+    }
+
+    private async Task HandleVisionResultReceivedAsync(string label, double confidence, string? source)
+    {
+        if (InvokeRequired)
+        {
+            await Invoke(async () => await HandleVisionResultReceivedAsync(label, confidence, source));
+            return;
+        }
+
+        VisionUpdateResult result = _visionManager.UpdateVision(
+            label,
+            confidence,
+            source,
+            _visionControl.AutoAddToChuteEnabled);
+
+        IReadOnlyList<string> chute = _visionManager.GetChuteWorkpieces();
+        _visionControl.UpdateVisionStatus(result.RecognizedClass, result.Confidence, chute.Count);
+
+        if (result.AddedChuteWorkpiece is not null)
+        {
+            _lblStatusMessage.Text = $"視覺辨識 {result.AddedChuteWorkpiece}，已自動加入入料槽（共 {chute.Count} 件）";
+        }
+
+        bool refreshed = false;
+        if (_visionControl.SyncPlcLampsEnabled && _plcClient.IsOpen)
+        {
+            bool hardwareEms = !_xStates[15];
+            bool softwareEms = _mechatronicsControl.LatestSnapshot?.IsEmsTriggered ?? false;
+            if (!hardwareEms && !softwareEms)
+            {
+                bool changed = false;
+                if (_yStates[13] != result.LampTarget.RedLampOn)
+                {
+                    await _plcClient.ForceYAsync(13, result.LampTarget.RedLampOn);
+                    changed = true;
+                }
+                if (_yStates[14] != result.LampTarget.YellowLampOn)
+                {
+                    await _plcClient.ForceYAsync(14, result.LampTarget.YellowLampOn);
+                    changed = true;
+                }
+
+                if (changed)
+                {
+                    await RefreshIoStatesAsync();
+                    refreshed = true;
+                }
+            }
+        }
+
+        if (!refreshed)
+        {
+            if (_plcClient.IsOpen)
+            {
+                await BroadcastTwinStateAsync(_xStates, _yStates);
+            }
+            else
+            {
+                await BroadcastDisconnectedTwinStateAsync();
+            }
+        }
+    }
+
+    private async Task HandleChuteActionRequestedAsync(string action, string? material)
+    {
+        if (InvokeRequired)
+        {
+            await Invoke(async () => await HandleChuteActionRequestedAsync(action, material));
+            return;
+        }
+
+        if (string.Equals(action, "add", StringComparison.OrdinalIgnoreCase))
+        {
+            if (_visionManager.AddWorkpieceToChute(material))
+            {
+                _lblStatusMessage.Text = $"入料槽已增加 {material} 工件";
+            }
+        }
+        else if (string.Equals(action, "clear", StringComparison.OrdinalIgnoreCase))
+        {
+            _visionManager.ClearChute();
+            _lblStatusMessage.Text = "入料槽已清空";
+        }
+        else if (string.Equals(action, "consume", StringComparison.OrdinalIgnoreCase))
+        {
+            _visionManager.ConsumeFrontWorkpiece();
+        }
+
+        _visionControl.UpdateVisionStatus(
+            _visionManager.CurrentClass,
+            _visionManager.CurrentConfidence,
+            _visionManager.GetChuteWorkpieces().Count);
+
+        if (_plcClient.IsOpen)
+        {
+            await BroadcastTwinStateAsync(_xStates, _yStates);
+        }
+        else
+        {
+            await BroadcastDisconnectedTwinStateAsync();
+        }
+    }
+
+    private async Task BroadcastTwinStateAsync(bool[] xStates, bool[] yStates)
+    {
+        if (!_twinServer.IsRunning || _mechatronicsControl.LatestSnapshot is not { } snapshot)
+        {
+            return;
+        }
+
+        TwinStateDto dto = TwinStateDto.FromSnapshot(
+            xStates,
+            yStates,
+            snapshot,
+            visionClass: VisionStateManager.FormatClassName(_visionManager.CurrentClass),
+            visionConfidence: _visionManager.CurrentConfidence,
+            chuteWorkpieces: _visionManager.GetChuteWorkpieces());
+        await _twinServer.BroadcastStateAsync(dto);
+    }
+
+    private async Task BroadcastDisconnectedTwinStateAsync()
+    {
+        if (!_twinServer.IsRunning)
+        {
+            return;
+        }
+
+        var virtualY = new bool[16];
+        if (_visionControl is not null && _visionControl.SyncPlcLampsEnabled)
+        {
+            VisionLampTarget target = VisionStateManager.GetLampTarget(_visionManager.CurrentClass);
+            virtualY[13] = target.RedLampOn;
+            virtualY[14] = target.YellowLampOn;
+        }
+
+        var dto = new TwinStateDto
+        {
+            X = new bool[16],
+            Y = virtualY,
+            Step = 0,
+            StepPhase = "未連線 (虛擬預覽)",
+            Mode = "未連線",
+            Material = "None",
+            Counts = new TwinCountsDto(0, 0, 0),
+            IsEmsTriggered = false,
+            IsAtHome = false,
+            VisionClass = VisionStateManager.FormatClassName(_visionManager.CurrentClass),
+            VisionConfidence = _visionManager.CurrentConfidence,
+            ChuteWorkpieces = _visionManager.GetChuteWorkpieces().ToArray(),
+            TimestampMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        };
+        await _twinServer.BroadcastStateAsync(dto);
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        _pollTimer.Stop();
+        _twinServer.Dispose();
+        base.OnFormClosing(e);
     }
 }

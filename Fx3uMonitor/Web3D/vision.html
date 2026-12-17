@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX3U 視覺辨識 — Google Teachable Machine</title>
+  <link rel="icon" href="data:," />
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest/dist/teachablemachine-image.min.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f172a;
+      --panel: rgba(30, 41, 59, 0.92);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --yellow: #eab308;
+      --red: #ef4444;
+      --blue: #38bdf8;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      max-width: 1200px;
+      margin: 0 auto;
+    }
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    h2 { font-size: 14px; margin: 0 0 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .sub { font-size: 12px; color: var(--muted); margin: 0 0 12px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+    input[type="text"] {
+      flex: 1;
+      min-width: 200px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 12px;
+    }
+    button {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    button:hover { background: #334155; }
+    button.primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    button.primary:hover { background: #0369a1; }
+    button.btn-yellow { background: rgba(234, 179, 8, 0.2); border-color: var(--yellow); color: #fef08a; }
+    button.btn-silver { background: rgba(239, 68, 68, 0.2); border-color: var(--red); color: #fecaca; }
+    button.btn-null { background: rgba(148, 163, 184, 0.15); border-color: var(--muted); }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .badge-ok { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .badge-err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .preview-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #020617;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-bottom: 10px;
+      position: relative;
+    }
+    .preview-box canvas, .preview-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .preview-placeholder { color: var(--muted); font-size: 13px; text-align: center; padding: 16px; }
+    .result-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+    }
+    .result-class { font-size: 24px; font-weight: 800; }
+    .lamp-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #1e293b;
+    }
+    .lamp-dot { width: 12px; height: 12px; border-radius: 50%; background: #475569; }
+    .lamp-yellow .lamp-dot { background: var(--yellow); box-shadow: 0 0 12px var(--yellow); }
+    .lamp-red .lamp-dot { background: var(--red); box-shadow: 0 0 12px var(--red); }
+    .bar-row { margin-bottom: 8px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px; }
+    .bar-track { height: 10px; background: #0b1220; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: var(--blue); transition: width 0.12s ease; }
+    .bar-fill.yellow { background: var(--yellow); }
+    .bar-fill.silver { background: var(--red); }
+    .bar-fill.null { background: #64748b; }
+    .chute-list { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chute-chip {
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .chip-yellow { background: rgba(234, 179, 8, 0.25); border: 1px solid var(--yellow); color: #fef08a; }
+    .chip-silver { background: rgba(203, 213, 225, 0.22); border: 1px solid #cbd5e1; color: #f1f5f9; }
+    .status-log { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <!-- 左側：攝影機 / 圖片輸入與模型設定 -->
+    <section class="card">
+      <div class="row" style="justify-content: space-between;">
+        <div>
+          <h1>視覺辨識模組</h1>
+          <p class="sub">Google Teachable Machine 虛實同動控制</p>
+        </div>
+        <span id="ws-badge" class="badge badge-err">WS 離線</span>
+      </div>
+
+      <div class="row">
+        <input id="model-url" type="text" value="https://teachablemachine.withgoogle.com/models/f3veYD1HJ/" />
+      </div>
+
+      <div class="row">
+        <button id="btn-start-cam" class="primary" type="button">載入模型並啟動攝影機</button>
+        <button id="btn-load-only" type="button">僅載入模型</button>
+        <button id="btn-stop-cam" type="button">停止攝影機</button>
+      </div>
+
+      <div id="preview-box" class="preview-box">
+        <div id="preview-placeholder" class="preview-placeholder">
+          尚未啟動攝影機。<br/>可點擊「載入模型並啟動攝影機」，或上傳圖片 / 使用右側模擬測試按鈕。
+        </div>
+      </div>
+
+      <div class="row">
+        <label style="font-size: 12px; color: var(--muted);">
+          圖片測試：
+          <input id="file-input" type="file" accept="image/*" style="font-size: 12px;" />
+        </label>
+      </div>
+
+      <div class="row">
+        <label style="font-size: 12px; color: var(--muted); width: 100%;">
+          信心度門檻：<span id="threshold-val">80</span>%
+          <input id="threshold-slider" type="range" min="50" max="98" value="80" style="width: 100%;" />
+        </label>
+      </div>
+
+      <div id="model-status" class="status-log">就緒，等待載入模型...</div>
+    </section>
+
+    <!-- 右側：即時分類結果、燈號規則與入料槽虛實同動 -->
+    <section class="card">
+      <h2>即時辨識結果與燈號連動</h2>
+
+      <div class="result-banner">
+        <div>
+          <div style="font-size: 11px; color: var(--muted);">目前判定類別</div>
+          <div id="result-class" class="result-class">NULL</div>
+          <div id="result-conf" style="font-size: 12px; color: var(--muted);">信心度：0.0%</div>
+        </div>
+        <div id="lamp-indicator" class="lamp-indicator">
+          <span class="lamp-dot"></span>
+          <span id="lamp-text">不亮燈 (Y15=OFF, Y16=OFF)</span>
+        </div>
+      </div>
+
+      <div id="bars-container">
+        <div class="bar-row">
+          <div class="bar-head"><span>Yellow（亮黃燈 Y16）</span><span id="pct-yellow">0%</span></div>
+          <div class="bar-track"><div id="bar-yellow" class="bar-fill yellow"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>Silver（亮紅燈 Y15）</span><span id="pct-silver">0%</span></div>
+          <div class="bar-track"><div id="bar-silver" class="bar-fill silver"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-head"><span>NULL（不亮燈）</span><span id="pct-null">0%</span></div>
+          <div class="bar-track"><div id="bar-null" class="bar-fill null"></div></div>
+        </div>
+      </div>
+
+      <h2 style="margin-top: 16px;">快速模擬測試（無攝影機時可用）</h2>
+      <div class="row">
+        <button id="sim-yellow" class="btn-yellow" type="button">模擬 Yellow (亮黃燈)</button>
+        <button id="sim-silver" class="btn-silver" type="button">模擬 Silver (亮紅燈)</button>
+        <button id="sim-null" class="btn-null" type="button">模擬 NULL (不亮燈)</button>
+      </div>
+
+      <h2 style="margin-top: 16px;">入料槽工件佇列（虛實同動）</h2>
+      <div class="row">
+        <button id="btn-add-yellow" class="btn-yellow" type="button">+ 增加黃色工件到入料槽</button>
+        <button id="btn-add-silver" class="btn-silver" type="button">+ 增加銀色工件到入料槽</button>
+        <button id="btn-clear-chute" type="button">清空入料槽</button>
+      </div>
+      <div style="font-size: 12px; color: var(--muted);">
+        目前入料槽工件數：<strong id="chute-count">0</strong>
+      </div>
+      <div id="chute-list" class="chute-list"></div>
+    </section>
+  </div>
+
+  <script src="vision.js"></script>
+</body>
+</html>

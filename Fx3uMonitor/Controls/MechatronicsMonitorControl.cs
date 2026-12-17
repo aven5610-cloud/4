@@ -26,6 +26,12 @@ public sealed class MechatronicsMonitorControl : UserControl
     private LedIndicator _ledYl = null!;
     private LedIndicator _ledGl = null!;
 
+    private RotarySwitchControl _swCos1 = null!;
+    private RotarySwitchControl _swCos2 = null!;
+    private PushButtonIndicator _btnStRst = null!;
+    private PushButtonIndicator _btnStop = null!;
+    private PushButtonIndicator _btnEms = null!;
+
     private Label _lblStampStatus = null!;
     private Label _lblDrillStatus = null!;
     private Label _lblClampStatus = null!;
@@ -39,7 +45,10 @@ public sealed class MechatronicsMonitorControl : UserControl
     private Label _lblTotalCount = null!;
 
     private bool _isConnected;
-    private bool _isEmsTriggered;
+    private bool _isHardwareEms;
+    private bool _softwareEmsLatched;
+
+    public MechatronicsSnapshot? LatestSnapshot { get; private set; }
 
     public MechatronicsMonitorControl()
     {
@@ -65,18 +74,22 @@ public sealed class MechatronicsMonitorControl : UserControl
         }
 
         MechatronicsSnapshot s = _tracker.Update(xStates, yStates);
-        _isEmsTriggered = s.IsEmsTriggered;
+        LatestSnapshot = s;
+        _isHardwareEms = s.IsEmsTriggered;
+        bool effectiveEms = _isHardwareEms || _softwareEmsLatched;
 
-        _emsBanner.BackColor = s.IsEmsTriggered ? Color.Firebrick : Color.FromArgb(232, 245, 233);
-        _lblEmsText.ForeColor = s.IsEmsTriggered ? Color.White : Color.DarkGreen;
-        _lblEmsText.Text = s.IsEmsTriggered
-            ? "⚠ 緊急停止中 (X17 EMS 斷開) — 手動單動控制已互鎖停用"
-            : "● 急停迴路正常 (X17 NC 閉合) — 允許安全操作";
+        _emsBanner.BackColor = effectiveEms ? Color.Firebrick : Color.FromArgb(232, 245, 233);
+        _lblEmsText.ForeColor = effectiveEms ? Color.White : Color.DarkGreen;
+        _lblEmsText.Text = _isHardwareEms
+            ? "⚠ 硬體急停中 (X17 EMS 斷開) — 手動單動控制已互鎖停用"
+            : (_softwareEmsLatched
+                ? "⚠ 軟體急停鎖定中（點擊右側 EMS 開關可解除）— 手動控制已停用"
+                : "● 急停迴路正常 (X17 NC 閉合) — 允許安全操作");
 
         _lblModeValue.Text = s.ModeText;
         _lblHomeValue.Text = s.IsAtHome ? "已回原點" : "非原點";
         _lblHomeValue.ForeColor = s.IsAtHome ? Color.ForestGreen : Color.DarkOrange;
-        _lblPhaseValue.Text = s.StepPhase;
+        _lblPhaseValue.Text = effectiveEms ? "急停觸發 (EMS)" : s.StepPhase;
 
         (_lblMaterialValue.Text, _lblMaterialValue.ForeColor) = s.Material switch
         {
@@ -88,6 +101,19 @@ public sealed class MechatronicsMonitorControl : UserControl
         _ledRl.IsOn = s.RedLampOn;
         _ledYl.IsOn = s.YellowLampOn;
         _ledGl.IsOn = s.GreenLampOn;
+
+        // 控制面板旋鈕與開關 (X12~X17)
+        _swCos1.Position = s.Cos1WorkMode ? 1 : -1;
+        _swCos2.Position = s.Cos2LeftOn ? -1 : (s.Cos2RightOn ? 1 : 0);
+
+        _btnStRst.IsActive = s.StartResetButtonOn;
+        _btnStRst.StateText = s.StartResetButtonOn ? "ON (按下)" : "OFF";
+
+        _btnStop.IsActive = s.StopButtonOn;
+        _btnStop.StateText = s.StopButtonOn ? "ON (停止)" : "OFF";
+
+        _btnEms.IsActive = effectiveEms;
+        _btnEms.StateText = _isHardwareEms ? "硬體急停" : (_softwareEmsLatched ? "軟體急停" : "正常 (NC)");
 
         _lblStampStatus.Text = s.StampCylinderStatus;
         _lblDrillStatus.Text = s.DrillCylinderStatus;
@@ -106,8 +132,10 @@ public sealed class MechatronicsMonitorControl : UserControl
 
     private void ApplyDisconnectedState()
     {
+        LatestSnapshot = null;
         _isConnected = false;
-        _isEmsTriggered = false;
+        _isHardwareEms = false;
+        _softwareEmsLatched = false;
 
         _emsBanner.BackColor = Color.FromArgb(240, 240, 240);
         _lblEmsText.ForeColor = Color.DimGray;
@@ -124,6 +152,15 @@ public sealed class MechatronicsMonitorControl : UserControl
         _ledYl.IsOn = false;
         _ledGl.IsOn = false;
 
+        _swCos1.Position = -1;
+        _swCos2.Position = 0;
+        _btnStRst.IsActive = false;
+        _btnStRst.StateText = "-";
+        _btnStop.IsActive = false;
+        _btnStop.StateText = "-";
+        _btnEms.IsActive = false;
+        _btnEms.StateText = "-";
+
         _lblStampStatus.Text = "-";
         _lblDrillStatus.Text = "-";
         _lblClampStatus.Text = "-";
@@ -137,7 +174,7 @@ public sealed class MechatronicsMonitorControl : UserControl
 
     private void UpdateManualButtonsEnabled()
     {
-        bool allowManual = _isConnected && !_isEmsTriggered;
+        bool allowManual = _isConnected && !_isHardwareEms && !_softwareEmsLatched;
         foreach (Button btn in _manualButtons)
         {
             btn.Enabled = allowManual;
@@ -150,10 +187,11 @@ public sealed class MechatronicsMonitorControl : UserControl
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 4,
+            RowCount = 5,
             Padding = new Padding(8)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 118));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
@@ -178,7 +216,7 @@ public sealed class MechatronicsMonitorControl : UserControl
         {
             Text = "流程與模式總覽",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Padding = new Padding(8, 4, 8, 4)
         };
         var overviewGrid = new TableLayoutPanel
         {
@@ -191,7 +229,7 @@ public sealed class MechatronicsMonitorControl : UserControl
         overviewGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
         overviewGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20));
         overviewGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
-        overviewGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        overviewGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
         overviewGrid.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         overviewGrid.Controls.Add(MakeHeaderLabel("操作模式"), 0, 0);
@@ -211,9 +249,9 @@ public sealed class MechatronicsMonitorControl : UserControl
             FlowDirection = FlowDirection.LeftToRight,
             WrapContents = false
         };
-        _ledRl = new LedIndicator { LabelText = "RL", Size = new Size(42, 50) };
-        _ledYl = new LedIndicator { LabelText = "YL", Size = new Size(42, 50) };
-        _ledGl = new LedIndicator { LabelText = "GL", Size = new Size(42, 50) };
+        _ledRl = new LedIndicator { LabelText = "RL", Size = new Size(42, 48) };
+        _ledYl = new LedIndicator { LabelText = "YL", Size = new Size(42, 48) };
+        _ledGl = new LedIndicator { LabelText = "GL", Size = new Size(42, 48) };
         lampPanel.Controls.AddRange(new Control[] { _ledRl, _ledYl, _ledGl });
 
         overviewGrid.Controls.Add(_lblModeValue, 0, 1);
@@ -223,7 +261,76 @@ public sealed class MechatronicsMonitorControl : UserControl
         overviewGrid.Controls.Add(lampPanel, 4, 1);
         grpOverview.Controls.Add(overviewGrid);
 
-        // 3. 中段：左邊機構感測狀態 + 右邊產量計數
+        // 3. 控制面板旋鈕與開關 (COS1 / COS2 / ST/RST / STOP / EMS)
+        var grpSwitches = new GroupBox
+        {
+            Text = "控制面板旋鈕與開關 (X12~X17，點擊 EMS 可切換軟體急停互鎖)",
+            Dock = DockStyle.Fill,
+            Padding = new Padding(8, 2, 8, 2)
+        };
+        var switchGrid = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 5,
+            RowCount = 1
+        };
+        switchGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 22));
+        switchGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 26));
+        switchGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
+        switchGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 17));
+        switchGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 18));
+
+        _swCos1 = new RotarySwitchControl
+        {
+            Dock = DockStyle.Fill,
+            ThreePosition = false,
+            Title = "COS1 (X13)",
+            LeftLabel = "復歸",
+            RightLabel = "工作",
+            Position = -1
+        };
+        _swCos2 = new RotarySwitchControl
+        {
+            Dock = DockStyle.Fill,
+            ThreePosition = true,
+            Title = "COS2 (X14/X15)",
+            LeftLabel = "指定",
+            CenterLabel = "單一",
+            RightLabel = "連續",
+            Position = 0
+        };
+        _btnStRst = new PushButtonIndicator
+        {
+            Dock = DockStyle.Fill,
+            Title = "ST/RST (X16)",
+            ActiveColor = Color.LimeGreen,
+            StateText = "-"
+        };
+        _btnStop = new PushButtonIndicator
+        {
+            Dock = DockStyle.Fill,
+            Title = "STOP (X12)",
+            ActiveColor = Color.DarkOrange,
+            StateText = "-"
+        };
+        _btnEms = new PushButtonIndicator
+        {
+            Dock = DockStyle.Fill,
+            Title = "EMS (X17)",
+            IsEmergencyStyle = true,
+            Cursor = Cursors.Hand,
+            StateText = "-"
+        };
+        _btnEms.Click += async (_, _) => await ToggleSoftwareEmsAsync();
+
+        switchGrid.Controls.Add(_swCos1, 0, 0);
+        switchGrid.Controls.Add(_swCos2, 1, 0);
+        switchGrid.Controls.Add(_btnStRst, 2, 0);
+        switchGrid.Controls.Add(_btnStop, 3, 0);
+        switchGrid.Controls.Add(_btnEms, 4, 0);
+        grpSwitches.Controls.Add(switchGrid);
+
+        // 4. 中段：左邊機構感測狀態 + 右邊產量計數
         var midSplit = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
@@ -237,7 +344,7 @@ public sealed class MechatronicsMonitorControl : UserControl
         {
             Text = "氣壓缸、馬達與感測器狀態",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Padding = new Padding(8, 4, 8, 4)
         };
         var actGrid = new TableLayoutPanel
         {
@@ -262,7 +369,7 @@ public sealed class MechatronicsMonitorControl : UserControl
         {
             Text = "分流與產量計數 (出料取出累計)",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Padding = new Padding(8, 4, 8, 4)
         };
         var cntGrid = new TableLayoutPanel
         {
@@ -301,12 +408,12 @@ public sealed class MechatronicsMonitorControl : UserControl
         midSplit.Controls.Add(grpActuators, 0, 0);
         midSplit.Controls.Add(grpCounters, 1, 0);
 
-        // 4. 手動單動控制區（含急停與互斥保護）
+        // 5. 手動單動控制區（含急停與互斥保護）
         var grpManual = new GroupBox
         {
             Text = "手動單動控制（具備急停互鎖與雙線圈互斥保護）",
             Dock = DockStyle.Fill,
-            Padding = new Padding(8)
+            Padding = new Padding(8, 4, 8, 4)
         };
         var manualGrid = new TableLayoutPanel
         {
@@ -341,10 +448,41 @@ public sealed class MechatronicsMonitorControl : UserControl
 
         root.Controls.Add(_emsBanner, 0, 0);
         root.Controls.Add(grpOverview, 0, 1);
-        root.Controls.Add(midSplit, 0, 2);
-        root.Controls.Add(grpManual, 0, 3);
+        root.Controls.Add(grpSwitches, 0, 2);
+        root.Controls.Add(midSplit, 0, 3);
+        root.Controls.Add(grpManual, 0, 4);
 
         Controls.Add(root);
+    }
+
+    private async Task ToggleSoftwareEmsAsync()
+    {
+        if (!_isConnected)
+        {
+            return;
+        }
+
+        _softwareEmsLatched = !_softwareEmsLatched;
+        if (_softwareEmsLatched)
+        {
+            try
+            {
+                await SafeStopOutputsAsync();
+                if (_refreshCallback is not null)
+                {
+                    await _refreshCallback();
+                }
+            }
+            catch (Exception ex)
+            {
+                _statusCallback?.Invoke($"軟體急停輸出關閉失敗：{ex.Message}");
+            }
+        }
+        else if (_refreshCallback is not null)
+        {
+            await _refreshCallback();
+        }
+        UpdateManualButtonsEnabled();
     }
 
     private Button AddManualButton(TableLayoutPanel grid, int col, int row, string text, Func<Task> action)
@@ -358,7 +496,7 @@ public sealed class MechatronicsMonitorControl : UserControl
         };
         btn.Click += async (_, _) =>
         {
-            if (!_isConnected || _isEmsTriggered || _plcClient is null)
+            if (!_isConnected || _isHardwareEms || _softwareEmsLatched || _plcClient is null)
             {
                 return;
             }

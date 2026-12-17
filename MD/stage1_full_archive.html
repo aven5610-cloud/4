@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FX3U-4 完整規格、開發紀錄與檔案庫</title>
+  <link rel="icon" href="data:," />
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --text: #334155;
+      --text-strong: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-soft: #e0f2fe;
+      --purple: #4f46e5;
+      --purple-soft: #eef2ff;
+      --green: #059669;
+      --green-soft: #ecfdf5;
+      --amber: #b45309;
+      --amber-soft: #fffbeb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      padding: 12px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 13px;
+      text-decoration: none;
+      border: 1px solid #bae6fd;
+    }
+    .back-btn:hover { background: var(--accent); color: #ffffff; text-decoration: none; }
+    .title-wrap h1 { margin: 0; font-size: 17px; color: var(--text-strong); }
+    .title-wrap span { font-size: 12px; color: var(--muted); }
+    .container { max-width: 1180px; margin: 0 auto; padding: 22px 20px 72px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 15px;
+    }
+    .stat-k { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+    .stat-v { font-size: 22px; font-weight: 800; color: var(--text-strong); margin-top: 2px; }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 18px;
+      background: #ffffff;
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      padding: 8px 15px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab-btn:hover { background: var(--subtle); }
+    .tab-btn.active { background: var(--accent); color: #ffffff; }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .toolbar {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .search-box {
+      flex: 1;
+      min-width: 240px;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      color: var(--text-strong);
+      outline: none;
+    }
+    .search-box:focus { border-color: var(--accent); }
+    .tool-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-strong);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .pill-btn.active { background: var(--accent); color: #ffffff; border-color: var(--accent); }
+
+    .turn-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+    }
+    .turn-user { border-left: 4px solid var(--accent); background: #f0f9ff; }
+    .turn-ai { border-left: 4px solid var(--purple); }
+    .turn-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .turn-who { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .role-pill { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; }
+    .role-user { background: var(--accent); color: #ffffff; }
+    .role-ai { background: var(--purple-soft); color: var(--purple); }
+    .role-green { background: var(--green-soft); color: var(--green); }
+    .turn-idx, .turn-time { font-size: 12px; color: var(--muted); font-family: Consolas, monospace; }
+
+    .doc-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .doc-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .doc-head h3 { margin: 0 0 3px; color: var(--text-strong); font-size: 17px; }
+    .doc-path { font-size: 12px; color: var(--muted); font-family: Consolas, monospace; }
+    .req-pre {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    code {
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 0.9em;
+      background: var(--subtle);
+      color: var(--text-strong);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+    .code-wrap {
+      margin: 8px 0;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      background: var(--subtle);
+    }
+    .code-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 5px 10px;
+      background: #e2e8f0;
+      font-size: 11.5px;
+      font-family: Consolas, monospace;
+      color: var(--text-strong);
+    }
+    pre {
+      margin: 0;
+      padding: 11px 13px;
+      overflow-x: auto;
+      font-family: Consolas, "Cascadia Code", monospace;
+      font-size: 12.5px;
+      color: var(--text-strong);
+      line-height: 1.55;
+    }
+    pre code { background: transparent; border: none; padding: 0; }
+    .copy-btn {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: var(--text-strong);
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .copy-btn.copied { background: var(--green-soft); border-color: var(--green); color: var(--green); }
+
+    .table-scroll { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { font-size: 12px; color: var(--text-strong); font-weight: 700; background: var(--subtle); white-space: nowrap; }
+    tr:hover td { background: var(--accent-soft); }
+
+    @media (max-width: 900px) {
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="back-btn" href="stage1_journey.html">← 返回第一階段簡介版</a>
+      <div class="title-wrap">
+        <h1>📖 FX3U-4 完整規格、開發紀錄與檔案庫</h1>
+        <span>收錄需求原文、實作計畫、Walkthrough、I/O 協定契約與 Git 提交歷史</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 5-column Stats -->
+    <section class="stats">
+      <div class="stat">
+        <div class="stat-k">需求規格檔</div>
+        <div class="stat-v">2 份</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">Markdown 紀錄</div>
+        <div class="stat-v">2 份</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">I/O 實體點位</div>
+        <div class="stat-v">32 點</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">單元測試總數</div>
+        <div class="stat-v">51 項</div>
+      </div>
+      <div class="stat">
+        <div class="stat-k">Git 基線提交</div>
+        <div class="stat-v">2 次 + Stage 3</div>
+      </div>
+    </section>
+
+    <!-- Tabs -->
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="tab-specs" type="button">📋 需求規格原文 (2)</button>
+      <button class="tab-btn" data-tab="tab-docs" type="button">📄 計畫與 Walkthrough (2)</button>
+      <button class="tab-btn" data-tab="tab-protocol" type="button">🔌 FX3U 協定與 WS 契約</button>
+      <button class="tab-btn" data-tab="tab-git" type="button">🗂️ Git 提交與 Swarm 紀錄</button>
+    </nav>
+
+    <!-- Tab 1: Raw Requirements -->
+    <section id="tab-specs" class="tab-panel active">
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>Step 1：三菱 PLC FX3U 機台監控需求原文</h3>
+            <div class="doc-path">需求/Step1.機丙機台監控_FX3U.txt (83 行)</div>
+          </div>
+          <button class="copy-btn copy-target" data-target="raw-step1" type="button">複製全文</button>
+        </div>
+        <pre id="raw-step1" class="req-pre">增加功能。
+建立一個介面，連接真實PLC: 三菱PLC FX3U。
+使用C#，visual studio 2026。
+
+1. 輸出功能。16個按鈕，分別對應到Y0~Y7和Y10~Y17。透過按鈕可以強制Y接點的ON/OFF。
+   - 畫面上會記錄目前讀取到的 Y 狀態，如果目前讀取到 Y0 是 OFF，按下按鈕時就發送 Y0 ON 指令；反之則送 Y0 OFF 指令。
+2. 讀取功能。32個燈號，分別對應到Y0~Y7和Y10~Y17。X0~X7和X10~X17。 如果是on就亮綠燈，如果是off燈號熄滅。
+3. 通訊方式: 透過serial port連接連接三菱PLC FX3U。
+    -Baud Rate (傳輸速率): 9600
+	-Data Bits (資料位元): 7
+	-Parity (同位檢查): Even
+	-Stop Bits (停止位元): 1
+4. 指令格式如下。將此通訊方式獨立一個class。
+
+讀取Y0~Y17
+02 30 30 30 41 30 30 32 03 36 36
+PLC回傳: Y0~Y17
+02 35 35 38 34 03 43 33
+回傳值需轉成ASCII code，
+第一個數值代表Y4~Y7。例如: 35，代表ASCII code: 5。表示Y4:ON和Y6:ON。
+第二個數值代表Y0~Y3。例如: 35，代表ASCII code: 5。表示Y0:ON和Y2:ON。
+第三個數值代表Y14~Y17。例如: 38，代表ASCII code: 8。表示Y17:ON。
+第四個數值代表Y10~Y13。例如: 34，代表ASCII code: 4。表示Y12:ON。
+
+讀取X0~X17
+02 30 30 30 38 30 30 32 03 35 44
+PLC回傳: X0~X17
+02 35 35 38 34 03 43 33
+...
+
+強制Y接點的ON/OFF
+Y0 ON:  02 37 30 30 30 35 03 46 46
+Y0 OFF: 02 38 30 30 30 35 03 30 30
+...
+Y17 ON: 02 37 30 46 30 35 03 31 35
+Y17 OFF:02 38 30 46 30 35 03 31 36</pre>
+      </div>
+
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>Step 2：機電整合丙級第四題動作流程與 I/O 配置原文</h3>
+            <div class="doc-path">需求/Step2.機丙_第四題_動作流程.txt (88 行)</div>
+          </div>
+          <button class="copy-btn copy-target" data-target="raw-step2" type="button">複製全文</button>
+        </div>
+        <pre id="raw-step2" class="req-pre">六、控制面板說明
+ST/RST : 在工作模式做為啟動用，而在復歸模式時做為復歸用 (復歸式按鈕開關)
+EMS    : 作為緊急停止之用(需使用 NC 接點) (壓扣式按鈕開關)
+COS1   : 作為選擇「復歸模式」/「工作模式」之用 (二段切換式選擇開關)
+COS2   : 作為選擇「指定功能」/「單一循環」/「連續循環」之用 (三段切換式選擇開關)
+RL     : 紅色指示燈，運轉時亮，待機時滅，代表運轉燈
+GL     : 綠色指示燈，待機時亮，運轉時滅，代表待機燈
+YL     : 黃色指示燈，復歸中 0.5 秒亮/0.5 秒滅閃爍，代表復歸燈
+
+九、I/O 配置表
+輸入: X0(a1), X1(a0), X2(b1), X3(b0), X4(c0), X5(c1), X6(s0), X7(s1), X10(p0), X11(p1), X12(STOP), X13(COS1), X14(COS2_L), X15(COS2_R), X16(ST/RST), X17(EMS NC)
+輸出: Y0(A 蓋印缸下降), Y2(B+ 鑽孔缸下降), Y3(B- 鑽孔缸上升), Y4(C- 夾料缸縮回), Y5(C+ 夾料缸伸出), Y6(R1 轉盤馬達 M1+), Y7(R2 鑽孔馬達 M2+), Y15(RL), Y16(YL), Y17(GL)
+
+七、動作說明：
+(一)待機狀態：機構回到機械原點《分度盤停在定位點，DC馬達停止，蓋印、鑽孔氣壓缸皆在上方位置，鑽孔馬達停止，夾緊缸在後位，料盤無料件》。
+(二)工作模式：
+1. 單一循環：塑膠料第1站蓋印→第3站黃燈亮等候人工取出；金屬料第1站蓋印→第2站夾料、鑽孔→第3站黃燈亮等候人工取出。
+2. 連續循環：出料站(3)工件取出時，下一循環開始動作(進料後延遲1~2秒)；按下 STOP 後完成當下料件回待機。
+3. 跳躍功能：COS2 左切至「指定功能」，若料件為金屬鋁料，則第1站不蓋印，其他同單一循環。
+(三)緊急停止功能：按下 EMS 時停止運轉（電磁閥、馬達皆斷電），解除前壓按 ST/RST 無效。
+(四)復歸模式：COS1 左切至「復歸模式」，按下 ST/RST，YL 以 0.5s 閃爍 3 秒以上，依序回原點後停止。</pre>
+      </div>
+    </section>
+
+    <!-- Tab 2: Implementation Plans & Walkthrough -->
+    <section id="tab-docs" class="tab-panel">
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>階段二實作計畫 (implementation_plan_step2.md)</h3>
+            <div class="doc-path">MD/implementation_plan_step2.md (124 行)</div>
+          </div>
+          <a class="copy-btn" href="implementation_plan_step2.md">開啟原始 MD</a>
+        </div>
+        <p><strong>目標：</strong>保留原有「I/O 監控」功能並透過 <code>TabControl</code> 新增「機丙第四題監控」分頁，實作即時機台狀態監控、步進階段與產量計數統計（塑膠／金屬／總循環數）、<code>X17 (EMS, NC)</code> 急停互鎖與雙線圈互斥單動控制。</p>
+        <ul>
+          <li><code>Fx3uMonitor/Models/MechatronicsStateTracker.cs</code>：獨立於 UI 的純邏輯狀態追蹤類別，實作 <code>Update(ReadOnlySpan&lt;bool&gt; x, ReadOnlySpan&lt;bool&gt; y)</code> 與 <code>ResetCounters()</code>。</li>
+          <li><code>Fx3uMonitor/Controls/MechatronicsMonitorControl.cs</code>：頂部急停橫幅、機構狀態儀表區、產量統計區與手動單動控制區。</li>
+          <li><code>Fx3uMonitor/MainForm.cs</code>：整合 <code>TabControl</code> 與共用 COM Port 連線列及通訊紀錄區。</li>
+          <li><code>Fx3uMonitor.Tests/MechatronicsStateTrackerTests.cs</code>：xUnit 單元測試驗證急停、原點、塑膠／金屬計數與歸零。</li>
+        </ul>
+      </div>
+
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>實作驗證紀錄 (walkthrough.md)</h3>
+            <div class="doc-path">MD/walkthrough.md (37 行)</div>
+          </div>
+          <a class="copy-btn" href="walkthrough.md">開啟原始 MD</a>
+        </div>
+        <p><strong>階段一與階段二完成摘要：</strong></p>
+        <ul>
+          <li><code>Fx3uMonitor.sln</code>（<code>net10.0-windows</code>）、<code>Fx3uPlcClient.cs</code>（<code>9600, 7, Even, 1</code>）、<code>LedIndicator.cs</code>、<code>Fx3uProtocolTests.cs</code>（初期 35 項測試）。</li>
+          <li><code>MechatronicsStateTracker.cs</code>、<code>MechatronicsMonitorControl.cs</code>、<code>MainForm.cs</code>、<code>MechatronicsStateTrackerTests.cs</code>（累計 39 項測試通過、0 警告、0 錯誤，耗時 105 ms）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Tab 3: Protocol & WS Contract -->
+    <section id="tab-protocol" class="tab-panel">
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>機丙第四題 I/O 點位對照表（X0~X17 / Y0~Y17）</h3>
+            <div class="doc-path">對齊 MechatronicsStateTracker.cs 與 SfcRunner.cs</div>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>PLC 位址</th>
+                <th>陣列索引</th>
+                <th>接點符號</th>
+                <th>功能說明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td><code>X0</code> / <code>X1</code></td><td>0 / 1</td><td><code>a1</code> / <code>a0</code></td><td>蓋印缸下端點 / 上端點</td></tr>
+              <tr><td><code>X2</code> / <code>X3</code></td><td>2 / 3</td><td><code>b1</code> / <code>b0</code></td><td>鑽孔缸下端點 / 上端點</td></tr>
+              <tr><td><code>X4</code> / <code>X5</code></td><td>4 / 5</td><td><code>c0</code> / <code>c1</code></td><td>夾料缸後端點（鬆開）/ 前端點（夾緊）</td></tr>
+              <tr><td><code>X6</code> / <code>X7</code></td><td>6 / 7</td><td><code>s0</code> / <code>s1</code></td><td>分度盤定位感測 / 材質感測（ON=金屬, OFF=塑膠）</td></tr>
+              <tr><td><code>X10</code> / <code>X11</code></td><td>8 / 9</td><td><code>p0</code> / <code>p1</code></td><td>進料點感測器 / 出料點感測器</td></tr>
+              <tr><td><code>X12</code> / <code>X13</code></td><td>10 / 11</td><td><code>STOP</code> / <code>COS1</code></td><td>停止鈕 / 復歸與工作模式切換</td></tr>
+              <tr><td><code>X14</code> / <code>X15</code></td><td>12 / 13</td><td><code>COS2_L</code> / <code>COS2_R</code></td><td>指定（跳躍）功能 / 連續循環</td></tr>
+              <tr><td><code>X16</code> / <code>X17</code></td><td>14 / 15</td><td><code>ST/RST</code> / <code>EMS</code></td><td>啟動與復歸鈕 / 緊急停止（NC：ON=正常, OFF=急停）</td></tr>
+              <tr><td><code>Y0</code></td><td>0</td><td><code>A</code></td><td>蓋印缸下降（單動電磁閥）</td></tr>
+              <tr><td><code>Y2</code> / <code>Y3</code></td><td>2 / 3</td><td><code>B(+)</code> / <code>B(-)</code></td><td>鑽孔缸下降 / 上升（雙線圈互斥）</td></tr>
+              <tr><td><code>Y4</code> / <code>Y5</code></td><td>4 / 5</td><td><code>C-</code> / <code>C+</code></td><td>夾料缸縮回 / 伸出（雙線圈互斥）</td></tr>
+              <tr><td><code>Y6</code> / <code>Y7</code></td><td>6 / 7</td><td><code>R1</code> / <code>R2</code></td><td>轉盤馬達 M1+ / 鑽孔馬達 M2+</td></tr>
+              <tr><td><code>Y15</code> / <code>Y16</code> / <code>Y17</code></td><td>13 / 14 / 15</td><td><code>RL</code> / <code>YL</code> / <code>GL</code></td><td>紅燈（運轉）/ 黃燈（復歸・出料）/ 綠燈（待機）</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="doc-card">
+        <div class="doc-head">
+          <div>
+            <h3>WebSocket /ws 雙向通訊契約 (TwinStateDto &amp; TwinWebSocketServer)</h3>
+            <div class="doc-path">Fx3uMonitor/Communication/TwinStateDto.cs · TwinWebSocketServer.cs</div>
+          </div>
+          <button class="copy-btn copy-target" data-target="ws-contract-code" type="button">複製契約</button>
+        </div>
+        <pre id="ws-contract-code" class="req-pre">HTTP 靜態服務：http://localhost:18765/ (對應 AppContext.BaseDirectory/Web3D)
+WebSocket 端點：ws://localhost:18765/ws
+
+1. Server -&gt; Client (state，每 &lt;= 100ms 推播)：
+{
+  "type": "state",
+  "x": [bool x 16],
+  "y": [bool x 16],
+  "step": int,
+  "stepPhase": string,
+  "mode": string,
+  "material": "None" | "Plastic" | "Metal",
+  "counts": { "plastic": int, "metal": int, "total": int },
+  "isEmsTriggered": bool,
+  "isAtHome": bool,
+  "timestampMs": long
+}
+
+2. Client -&gt; Server (forceY)：
+{ "type": "forceY", "index": int, "on": bool }
+
+3. Server -&gt; Client (forceYResult)：
+{ "type": "forceYResult", "index": int, "on": bool, "accepted": bool, "reason": string }</pre>
+      </div>
+    </section>
+
+    <!-- Tab 4: Git & Swarm Log -->
+    <section id="tab-git" class="tab-panel">
+      <div class="toolbar">
+        <input id="log-search" class="search-box" type="search" placeholder="搜尋 Commit Hash、Swarm 角色或關鍵字..." />
+        <div class="tool-group">
+          <button class="pill-btn active" data-lfilter="all" type="button">全部紀錄</button>
+          <button class="pill-btn" data-lfilter="git" type="button">Git 提交</button>
+          <button class="pill-btn" data-lfilter="swarm" type="button">Swarm 協作</button>
+          <span id="log-counter" class="turn-idx">共 6 筆紀錄</span>
+        </div>
+      </div>
+
+      <div id="log-list">
+        <article class="turn-card turn-user" data-lkind="git">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-user">GIT COMMIT</span>
+              <span class="turn-idx">546c6c9</span>
+            </div>
+            <span class="turn-time">13 files · +1,202 insertions</span>
+          </div>
+          <div><strong>feat: Mitsubishi FX3U WinForms monitor with serial protocol class</strong> — 建立 <code>Fx3uMonitor.sln</code>、<code>Fx3uPlcClient.cs</code>、<code>LedIndicator.cs</code>、<code>MainForm.cs</code> 與 <code>Fx3uProtocolTests.cs</code>（35 項測試）。</div>
+        </article>
+
+        <article class="turn-card turn-user" data-lkind="git">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-user">GIT COMMIT</span>
+              <span class="turn-idx">576f821</span>
+            </div>
+            <span class="turn-time">10 files · +1,231 / -117</span>
+          </div>
+          <div><strong>feat: add mechatronics Q2 color &amp; posture control panel</strong> — 擴充機電整合第四題（原計畫演進）狀態追蹤 <code>MechatronicsStateTracker.cs</code>、監控控制項 <code>MechatronicsMonitorControl.cs</code> 與 <code>MechatronicsStateTrackerTests.cs</code>。</div>
+        </article>
+
+        <article class="turn-card turn-ai" data-lkind="swarm">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-ai">SWARM · ws-server</span>
+              <span class="turn-idx">#13</span>
+            </div>
+            <span class="turn-time">TwinStateDto / TwinWebSocketServer / MockFx3uClient</span>
+          </div>
+          <div>完成 <code>TwinStateDto</code>、<code>TwinWebSocketServer</code>（<code>http://localhost:18765/</code> 與 <code>/ws</code>）、<code>MockFx3uClient</code> 及 <code>TwinWebSocketTests</code>（5 項測試，當時連同既有用例共 50/50 通過）。</div>
+        </article>
+
+        <article class="turn-card turn-ai" data-lkind="swarm">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-green">SWARM · scene-3d</span>
+              <span class="turn-idx">#11 / #16</span>
+            </div>
+            <span class="turn-time">Fx3uMonitor/Web3D/</span>
+          </div>
+          <div>建置 Three.js 機丙第四題 3D 數位孿生（四站分度盤、蓋印／鑽孔／夾料氣壓缸、RL/YL/GL 警示燈與紅/金屬工件），嚴格遵守零 <code>setInterval</code> / <code>setTimeout</code> 原則，並依稽核回報補齊 <code>&lt;link rel="icon" href="data:," /&gt;</code> 消除 404。</div>
+        </article>
+
+        <article class="turn-card turn-ai" data-lkind="swarm">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-ai">SWARM · winforms-host</span>
+              <span class="turn-idx">#14 / #17 / #20</span>
+            </div>
+            <span class="turn-time">WebView2 + MainForm 整合</span>
+          </div>
+          <div>加入 <code>Microsoft.Web.WebView2</code> (1.0.2903.40)、建置 <code>DigitalTwin3DControl.cs</code> 並將「3D 數位孿生」分頁整合至 <code>MainForm.cs</code>（100ms 推播與 <code>X17</code> EMS 互鎖），同時在 <code>Fx3uMonitor.csproj</code> 與 <code>Fx3uMonitor.Tests.csproj</code> 抑制 <code>MSB3277</code>。</div>
+        </article>
+
+        <article class="turn-card turn-ai" data-lkind="swarm">
+          <div class="turn-head">
+            <div class="turn-who">
+              <span class="role-pill role-ai">SWARM · auditor</span>
+              <span class="turn-idx">#15 / #18 / #21</span>
+            </div>
+            <span class="turn-time">品質把關與實測紀錄</span>
+          </div>
+          <div>實測 <code>TwinWebSocketServer</code> 8 筆推播平均 80ms（&le; 100ms）、<code>X17=OFF</code> 成功拒絕 <code>forceY</code>、<code>Web3D/</code> 0 假計時器、Headless Chrome WebGL 正常渲染，並精準攔截 <code>/favicon.ico</code> 404 與 <code>MSB3277</code> 警告。</div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      // 1. 頁籤切換
+      const tabBtns = Array.from(document.querySelectorAll('.tab-btn'));
+      const tabPanels = Array.from(document.querySelectorAll('.tab-panel'));
+      tabBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.tab;
+          tabBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          tabPanels.forEach((p) => p.classList.toggle('active', p.id === id));
+        });
+      });
+
+      // 2. 一鍵複製目標文字
+      async function doCopy(text, btn) {
+        try { await navigator.clipboard.writeText(text); }
+        catch (_) {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        const orig = btn.textContent;
+        btn.textContent = '已複製 ✓';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1500);
+      }
+
+      document.querySelectorAll('.copy-target').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const el = document.getElementById(btn.dataset.target);
+          if (el) doCopy(el.textContent || '', btn);
+        });
+      });
+
+      // 3. Git 與 Swarm 紀錄搜尋/篩選
+      const logSearch = document.getElementById('log-search');
+      const logBtns = Array.from(document.querySelectorAll('[data-lfilter]'));
+      const logCards = Array.from(document.querySelectorAll('#log-list .turn-card'));
+      const logCounter = document.getElementById('log-counter');
+      let activeKind = 'all';
+
+      function applyLogFilter() {
+        const kw = (logSearch.value || '').trim().toLowerCase();
+        let visible = 0;
+        logCards.forEach((card) => {
+          const kindOk = activeKind === 'all' || card.dataset.lkind === activeKind;
+          const textOk = !kw || card.textContent.toLowerCase().includes(kw);
+          const show = kindOk && textOk;
+          card.style.display = show ? '' : 'none';
+          if (show) visible++;
+        });
+        logCounter.textContent = '共 ' + visible + ' / ' + logCards.length + ' 筆紀錄';
+      }
+
+      logSearch.addEventListener('input', applyLogFilter);
+      logBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeKind = btn.dataset.lfilter;
+          logBtns.forEach((b) => b.classList.toggle('active', b === btn));
+          applyLogFilter();
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

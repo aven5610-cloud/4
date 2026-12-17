@@ -143,10 +143,50 @@ public sealed class MechatronicsStateTrackerTests
         var cont = tracker.Update(x, y);
         Assert.Equal("連續循環 (COS2_R)", cont.ModeText);
 
-        // 指定功能 / 跳躍 (COS2_L)
+        // 指定功能 / 跳躍 (COS2_L) + STOP/ST_RST 按下
         x[13] = false;
         x[12] = true;
+        x[10] = true; // STOP
+        x[14] = true; // ST/RST
         var skip = tracker.Update(x, y);
         Assert.Equal("指定功能 / 跳躍 (COS2_L)", skip.ModeText);
+        Assert.True(skip.Cos1WorkMode);
+        Assert.True(skip.Cos2LeftOn);
+        Assert.False(skip.Cos2RightOn);
+        Assert.True(skip.StopButtonOn);
+        Assert.True(skip.StartResetButtonOn);
+        Assert.Equal(ActiveFlowMode.Skip, skip.FlowMode);
+        Assert.Equal(5, skip.ActiveStepIndex);
+    }
+
+    [Fact]
+    public void Update_FlowSteps_TrackExactStepIndices()
+    {
+        var tracker = new MechatronicsStateTracker();
+        var (x, y) = CreateHomeState();
+
+        // 復歸模式進行中 (YL=ON) -> step 2
+        x[11] = false;
+        y[14] = true;
+        var h = tracker.Update(x, y);
+        Assert.Equal(ActiveFlowMode.Homing, h.FlowMode);
+        Assert.Equal(2, h.ActiveStepIndex);
+
+        // 單一循環蓋印中 (Y0=ON) -> step 3
+        x[11] = true;
+        y[14] = false;
+        y[13] = true;
+        y[0] = true;
+        var single = tracker.Update(x, y);
+        Assert.Equal(ActiveFlowMode.Single, single.FlowMode);
+        Assert.Equal(3, single.ActiveStepIndex);
+
+        // 連續循環按下 STOP -> step 6
+        y[0] = false;
+        x[13] = true;
+        x[10] = true;
+        var contStop = tracker.Update(x, y);
+        Assert.Equal(ActiveFlowMode.Continuous, contStop.FlowMode);
+        Assert.Equal(6, contStop.ActiveStepIndex);
     }
 }
